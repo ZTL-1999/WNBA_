@@ -32,12 +32,25 @@ export function gameDayKey(iso: string): string {
 }
 
 export function formatGameDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", {
+  const d = new Date(iso);
+  const today = new Date();
+  const isToday =
+    d.toLocaleDateString("en-US", { timeZone: TZ }) ===
+    today.toLocaleDateString("en-US", { timeZone: TZ });
+  const timeStr = d.toLocaleTimeString("en-US", {
+    timeZone: TZ,
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+  if (isToday) return `Today, ${timeStr}`;
+  return d.toLocaleString("en-US", {
     timeZone: TZ,
     weekday: "short",
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZoneName: "short",
   });
 }

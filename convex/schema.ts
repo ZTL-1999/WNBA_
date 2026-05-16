@@ -15,6 +15,7 @@ export default defineSchema({
     awayAbbr: v.string(),
     awayLogo: v.string(),
     awayScore: v.number(),
+    seasonType: v.optional(v.number()),
   }).index("by_espnId", ["espnId"]).index("by_date", ["date"]),
 
   standings: defineTable({
@@ -39,6 +40,9 @@ export default defineSchema({
     avgAssists: v.number(),
     avgSteals: v.number(),
     avgBlocks: v.number(),
+    avgThreePointFieldGoalsMade: v.optional(v.number()),
+    avgFreeThrowsMade: v.optional(v.number()),
+    avgTurnovers: v.optional(v.number()),
   }).index("by_espnId", ["espnId"]),
 
   rosters: defineTable({

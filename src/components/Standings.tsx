@@ -2,19 +2,24 @@ import { useState } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 
-export default function Standings({ followedTeams }: { followedTeams: Set<string> }) {
+export default function Standings({ followedTeams, onTeamClick }: { followedTeams: Set<string>; onTeamClick?: (abbr: string) => void }) {
   const standings = useQuery(api.queries.listStandings);
   const [conf, setConf] = useState<"all" | "Eastern Conference" | "Western Conference">("all");
 
   if (standings === undefined) return <p>Loading…</p>;
   if (standings.length === 0) return <p>No standings yet. Click "Refresh All".</p>;
 
-  const filtered = conf === "all" ? standings : standings.filter((s) => s.conference === conf);
+  const sortStandings = <T extends { winPct: number; wins: number; losses: number }>(arr: T[]) =>
+    [...arr].sort(
+      (a, b) => b.winPct - a.winPct || b.wins - a.wins || a.losses - b.losses,
+    );
+
+  const filtered = sortStandings(
+    conf === "all" ? standings : standings.filter((s) => s.conference === conf),
+  );
 
   // Top 8 by winPct (then wins) make the playoffs in the WNBA.
-  const overallSorted = [...standings].sort(
-    (a, b) => b.winPct - a.winPct || b.wins - a.wins,
-  );
+  const overallSorted = sortStandings(standings);
   const playoffIds = new Set(overallSorted.slice(0, 8).map((s) => s._id));
   const lastPlayoffId = overallSorted[7]?._id;
 
@@ -79,7 +84,10 @@ export default function Standings({ followedTeams }: { followedTeams: Set<string
               .join(" ");
             return (
               <tr key={s._id} className={cls}>
-                <td className="team-cell">
+                <td
+                  className={`team-cell${onTeamClick ? " team-cell-clickable" : ""}`}
+                  onClick={() => onTeamClick?.(s.teamAbbr)}
+                >
                   {s.logo && (
                     <img
                       src={s.logo}

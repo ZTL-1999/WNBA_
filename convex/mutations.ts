@@ -15,6 +15,7 @@ export const upsertGame = internalMutation({
     awayAbbr: v.string(),
     awayLogo: v.string(),
     awayScore: v.number(),
+    seasonType: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -47,6 +48,18 @@ export const upsertStanding = internalMutation({
   },
 });
 
+export const deleteGamesBySeasonType = internalMutation({
+  args: { seasonType: v.number() },
+  handler: async (ctx, { seasonType }) => {
+    const games = await ctx.db
+      .query("games")
+      .filter((q) => q.eq(q.field("seasonType"), seasonType))
+      .collect();
+    for (const g of games) await ctx.db.delete(g._id);
+    return games.length;
+  },
+});
+
 export const upsertLeader = internalMutation({
   args: {
     espnId: v.string(),
@@ -59,6 +72,9 @@ export const upsertLeader = internalMutation({
     avgAssists: v.number(),
     avgSteals: v.number(),
     avgBlocks: v.number(),
+    avgThreePointFieldGoalsMade: v.number(),
+    avgFreeThrowsMade: v.number(),
+    avgTurnovers: v.number(),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db

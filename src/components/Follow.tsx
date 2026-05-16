@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 
-export default function Follow() {
+export default function Follow({ onPlayerClick }: { onPlayerClick: (espnId: string) => void }) {
   const standings = useQuery(api.queries.listStandings);
   const follows = useQuery(api.queries.listFollows);
   const toggle = useMutation(api.mutations.toggleFollow);
@@ -59,7 +59,7 @@ export default function Follow() {
                         })
                       }
                     >
-                      {s.logo && <img src={s.logo} alt="" />}
+                      {s.logo && <img src={s.logo} alt="" className={s.teamAbbr === "TOR" ? "dark-logo" : ""} />}
                       <span className="label">{s.teamName}</span>
                     </button>
                     <button
@@ -101,25 +101,33 @@ export default function Follow() {
               const on = followedPlayers.has(p.espnId);
               return (
                 <li key={p._id}>
-                  <button
-                    className={`follow-item ${on ? "on" : ""}`}
-                    onClick={() =>
-                      toggle({
-                        kind: "player",
-                        refId: p.espnId,
-                        label: p.name,
-                        logo: p.headshot,
-                      })
-                    }
-                  >
-                    {p.headshot && <img src={p.headshot} alt="" className="headshot" />}
-                    <span className="label">
-                      {p.name}
-                      {p.position && <small> {p.position}</small>}
-                      {p.jersey && <small> #{p.jersey}</small>}
-                    </span>
-                    <span className="check">{on ? "✓" : ""}</span>
-                  </button>
+                  <div className={`follow-item ${on ? "on" : ""}`}>
+                    <button
+                      className="follow-pick"
+                      onClick={() => onPlayerClick(p.espnId)}
+                    >
+                      {p.headshot && <img src={p.headshot} alt="" className="headshot" />}
+                      <span className="label">
+                        {p.name}
+                        {p.position && <small> {p.position}</small>}
+                        {p.jersey && <small> #{p.jersey}</small>}
+                      </span>
+                    </button>
+                    <button
+                      className={`follow-toggle ${on ? "on" : ""}`}
+                      onClick={() =>
+                        toggle({
+                          kind: "player",
+                          refId: p.espnId,
+                          label: p.name,
+                          logo: p.headshot,
+                        })
+                      }
+                      title={on ? "Unfollow" : "Follow"}
+                    >
+                      {on ? "✓ Following" : "+ Follow"}
+                    </button>
+                  </div>
                 </li>
               );
             })}

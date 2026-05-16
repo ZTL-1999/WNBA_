@@ -1,6 +1,6 @@
 import { action, ActionCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 
 const SCOREBOARD_URL =
   "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard";
@@ -25,6 +25,7 @@ async function syncDateRange(ctx: ActionCtx, dateParam?: string) {
     const home = comp.competitors.find((c: any) => c.homeAway === "home");
     const away = comp.competitors.find((c: any) => c.homeAway === "away");
     if (!home || !away) continue;
+    const seasonType = Number(evt.season?.type ?? data.season?.type ?? 2);
     await ctx.runMutation(internal.mutations.upsertGame, {
       espnId: String(evt.id),
       date: evt.date,
@@ -38,6 +39,7 @@ async function syncDateRange(ctx: ActionCtx, dateParam?: string) {
       awayAbbr: away.team.abbreviation,
       awayLogo: away.team.logo ?? "",
       awayScore: Number(away.score ?? 0),
+      seasonType,
     });
     count++;
   }
@@ -54,6 +56,18 @@ export const syncSchedule = action({
   handler: async (ctx, { startDate, endDate }) => ({
     synced: await syncDateRange(ctx, `${startDate}-${endDate}`),
   }),
+});
+
+export const purgePreseasonGames = action({
+  args: {},
+  returns: v.object({ deleted: v.number() }),
+  handler: async (ctx): Promise<{ deleted: number }> => {
+    // Re-sync the WNBA preseason window so games get their seasonType=1 label
+    await syncDateRange(ctx, "20260401-20260515");
+    // Delete all games now marked as preseason
+    const deleted: number = await ctx.runMutation(internal.mutations.deleteGamesBySeasonType, { seasonType: 1 });
+    return { deleted };
+  },
 });
 
 export const syncStandings = action({
@@ -88,35 +102,72 @@ export const syncStandings = action({
 export const syncLeaders = action({
   args: {},
   handler: async (ctx) => {
-    const res = await fetch(LEADERS_URL);
-    if (!res.ok) throw new Error(`ESPN leaders ${res.status}`);
-    const data = await res.json();
-    const topCats = data.categories ?? [];
-    const nameMap: Record<string, string[]> = {};
-    for (const tc of topCats) nameMap[tc.name] = tc.names ?? [];
+    const SORT_KEYS = [
+      "offensive.avgPoints",
+      "general.avgRebounds",
+      "offensive.avgAssists",
+      "defensive.avgSteals",
+      "defensive.avgBlocks",
+      "offensive.avgThreePointFieldGoalsMade",
+      "offensive.avgFreeThrowsMade",
+      "offensive.avgTurnovers",
+    ];
+
+    const seen = new Map<string, any>();
+
+    for (const sortKey of SORT_KEYS) {
+      const url = `https://site.web.api.espn.com/apis/common/v3/sports/basketball/wnba/statistics/byathlete?sort=${sortKey}:desc&limit=25`;
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const topCats = data.categories ?? [];
+      const nameMap: Record<string, string[]> = {};
+      for (const tc of topCats) nameMap[tc.name] = tc.names ?? [];
+
+      for (const a of data.athletes ?? []) {
+        const ath = a.athlete ?? {};
+        const id = String(ath.id);
+        const cats = a.categories ?? [];
+        const lookup = (catName: string, statName: string) => {
+          const cat = cats.find((c: any) => c.name === catName);
+          const names = nameMap[catName] ?? [];
+          const idx = names.indexOf(statName);
+          if (!cat || idx < 0) return undefined;
+          const val = (cat.values ?? [])[idx];
+          return val != null ? Number(val) : undefined;
+        };
+        const record: any = {
+          espnId: id,
+          name: ath.displayName ?? "",
+          teamAbbr: ath.teamShortName ?? "",
+          headshot: ath.headshot?.href ?? "",
+          position: ath.position?.abbreviation ?? "",
+          avgPoints: lookup("offensive", "avgPoints") ?? 0,
+          avgRebounds: lookup("general", "avgRebounds") ?? 0,
+          avgAssists: lookup("offensive", "avgAssists") ?? 0,
+          avgSteals: lookup("defensive", "avgSteals") ?? 0,
+          avgBlocks: lookup("defensive", "avgBlocks") ?? 0,
+          avgThreePointFieldGoalsMade: lookup("offensive", "avgThreePointFieldGoalsMade") ?? 0,
+          avgFreeThrowsMade: lookup("offensive", "avgFreeThrowsMade") ?? 0,
+          avgTurnovers: lookup("offensive", "avgTurnovers") ?? 0,
+        };
+        // Merge: keep highest non-zero value for each stat from any query
+        if (seen.has(id)) {
+          const prev = seen.get(id);
+          for (const key of Object.keys(record)) {
+            if (typeof record[key] === "number" && record[key] > (prev[key] ?? 0)) {
+              prev[key] = record[key];
+            }
+          }
+        } else {
+          seen.set(id, record);
+        }
+      }
+    }
+
     let count = 0;
-    for (const a of data.athletes ?? []) {
-      const ath = a.athlete ?? {};
-      const cats = a.categories ?? [];
-      const lookup = (catName: string, statName: string) => {
-        const cat = cats.find((c: any) => c.name === catName);
-        const names = nameMap[catName] ?? [];
-        const idx = names.indexOf(statName);
-        if (!cat || idx < 0) return 0;
-        return Number((cat.values ?? [])[idx] ?? 0);
-      };
-      await ctx.runMutation(internal.mutations.upsertLeader, {
-        espnId: String(ath.id),
-        name: ath.displayName ?? "",
-        teamAbbr: ath.teamShortName ?? "",
-        headshot: ath.headshot?.href ?? "",
-        position: ath.position?.abbreviation ?? "",
-        avgPoints: lookup("offensive", "avgPoints"),
-        avgRebounds: lookup("general", "avgRebounds"),
-        avgAssists: lookup("offensive", "avgAssists"),
-        avgSteals: lookup("defensive", "avgSteals"),
-        avgBlocks: lookup("defensive", "avgBlocks"),
-      });
+    for (const record of seen.values()) {
+      await ctx.runMutation(internal.mutations.upsertLeader, record);
       count++;
     }
     return { synced: count };
@@ -207,5 +258,94 @@ export const fetchBoxScore = action({
     });
 
     return { linescores, teamStats, leaders, playersByTeam };
+  },
+});
+
+export const fetchPlayerGameLog = action({
+  args: { espnId: v.string() },
+  handler: async (ctx, { espnId }) => {
+    // Look up the player's team abbreviation to determine home/away per game
+    const playerInfo = await ctx.runQuery(api.queries.getPlayerByEspnId, { espnId });
+    const teamAbbr = playerInfo?.teamAbbr ?? "";
+
+    // Use the sports.core API which works for WNBA (the site API eventlog returns 404)
+    const season = 2026;
+    const url = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/wnba/seasons/${season}/athletes/${espnId}/eventlog?limit=100`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`ESPN eventlog ${res.status}`);
+    const data = await res.json();
+
+    const items: any[] = (data.events?.items ?? []).filter((item: any) => item.played === true);
+
+    // Fetch stats and DB game info for each played game in parallel
+    const rows = await Promise.all(
+      items.map(async (item: any) => {
+        const eventIdMatch = (item.event?.$ref ?? "").match(/events\/(\d+)/);
+        const eventId = eventIdMatch?.[1];
+        const statisticsRef: string | undefined = item.statistics?.$ref;
+        if (!eventId || !statisticsRef) return null;
+
+        const statsUrl = statisticsRef.replace("http://", "https://");
+        const [statsRes, game] = await Promise.all([
+          fetch(statsUrl),
+          ctx.runQuery(api.queries.getGameByEspnId, { espnId: eventId }),
+        ]);
+
+        // Parse per-game stats from the statistics endpoint
+        let pts = "-", reb = "-", ast = "-", stl = "-", blk = "-", min = "-";
+        let fg = "-", threeP = "-", ft = "-", to = "-";
+
+        if (statsRes.ok) {
+          const statsData = await statsRes.json();
+          const getStat = (name: string): string => {
+            for (const cat of statsData.splits?.categories ?? []) {
+              const s = (cat.stats ?? []).find((x: any) => x.name === name);
+              if (s) return String(s.displayValue ?? s.value ?? "-");
+            }
+            return "-";
+          };
+          pts = getStat("points");
+          reb = getStat("rebounds");
+          ast = getStat("assists");
+          stl = getStat("steals");
+          blk = getStat("blocks");
+          min = getStat("minutes");
+          fg = getStat("fieldGoals"); // displayValue is "FGM/FGA" e.g. "10/14"
+          ft = getStat("freeThrows"); // displayValue is "FTM/FTA" e.g. "5/5"
+          const tpm = getStat("threePointFieldGoalsMade");
+          const tpa = getStat("threePointFieldGoalsAttempted");
+          threeP = tpm !== "-" && tpa !== "-" ? `${tpm}/${tpa}` : "-";
+          to = getStat("turnovers");
+        }
+
+        // Build game context from DB game record
+        let date = "", oppAbbr = "?", homeAway = "-", result = "-";
+        if (game) {
+          date = game.date;
+          if (teamAbbr && game.homeAbbr === teamAbbr) {
+            homeAway = "home";
+            oppAbbr = game.awayAbbr;
+            result = game.status === "post"
+              ? (game.homeScore > game.awayScore ? "W" : "L")
+              : "-";
+          } else if (teamAbbr && game.awayAbbr === teamAbbr) {
+            homeAway = "away";
+            oppAbbr = game.homeAbbr;
+            result = game.status === "post"
+              ? (game.awayScore > game.homeScore ? "W" : "L")
+              : "-";
+          } else {
+            // Fallback when team can't be matched
+            oppAbbr = game.awayAbbr;
+          }
+        }
+
+        return { date, oppAbbr, homeAway, result, gameId: eventId, min, pts, reb, ast, stl, blk, fg, threeP, ft, to };
+      })
+    );
+
+    return rows
+      .filter(Boolean)
+      .sort((a: any, b: any) => b.date.localeCompare(a.date));
   },
 });

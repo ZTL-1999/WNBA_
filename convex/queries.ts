@@ -14,6 +14,7 @@ export const listSchedule = query({
   handler: async (ctx, { startDate, endDate }) => {
     const all = await ctx.db.query("games").collect();
     const filtered = all.filter((g) => {
+      if (g.status === "post") return false;
       if (startDate && g.date < startDate) return false;
       if (endDate && g.date > endDate) return false;
       return true;
@@ -42,13 +43,8 @@ export const listStandings = query({
 
 export const listLeaders = query({
   args: { sortBy: v.optional(v.string()) },
-  handler: async (ctx, { sortBy }) => {
-    const rows = await ctx.db.query("leaders").collect();
-    const key = (sortBy ?? "avgPoints") as keyof (typeof rows)[number];
-    return rows
-      .slice()
-      .sort((a, b) => (b[key] as number) - (a[key] as number))
-      .slice(0, 25);
+  handler: async (ctx, _args) => {
+    return await ctx.db.query("leaders").collect();
   },
 });
 
@@ -63,6 +59,42 @@ export const listRoster = query({
   },
 });
 
+export const getPlayerByEspnId = query({
+  args: { espnId: v.string() },
+  handler: async (ctx, { espnId }) => {
+    const leader = await ctx.db
+      .query("leaders")
+      .withIndex("by_espnId", (q) => q.eq("espnId", espnId))
+      .unique();
+    const roster = await ctx.db
+      .query("rosters")
+      .withIndex("by_espnId", (q) => q.eq("espnId", espnId))
+      .unique();
+    if (!leader && !roster) return null;
+    const teamAbbr = leader?.teamAbbr ?? roster?.teamAbbr ?? "";
+    const standing = teamAbbr
+      ? await ctx.db.query("standings").withIndex("by_team", (q) => q.eq("teamAbbr", teamAbbr)).unique()
+      : null;
+    return {
+      espnId,
+      name: leader?.name ?? roster?.name ?? "",
+      teamAbbr,
+      teamLogo: standing?.logo ?? "",
+      headshot: leader?.headshot ?? roster?.headshot ?? "",
+      position: leader?.position ?? roster?.position ?? "",
+      jersey: roster?.jersey ?? "",
+      avgPoints: leader?.avgPoints ?? null,
+      avgRebounds: leader?.avgRebounds ?? null,
+      avgAssists: leader?.avgAssists ?? null,
+      avgSteals: leader?.avgSteals ?? null,
+      avgBlocks: leader?.avgBlocks ?? null,
+      avgThreePointFieldGoalsMade: leader?.avgThreePointFieldGoalsMade ?? null,
+      avgFreeThrowsMade: leader?.avgFreeThrowsMade ?? null,
+      avgTurnovers: leader?.avgTurnovers ?? null,
+    };
+  },
+});
+
 export const listFollows = query({
   args: {},
   handler: async (ctx) => {
@@ -71,5 +103,24 @@ export const listFollows = query({
       teams: rows.filter((r) => r.kind === "team"),
       players: rows.filter((r) => r.kind === "player"),
     };
+  },
+});
+
+export const getTeamPage = query({
+  args: { teamAbbr: v.string() },
+  handler: async (ctx, { teamAbbr }) => {
+    const standing = await ctx.db
+      .query("standings")
+      .withIndex("by_team", (q) => q.eq("teamAbbr", teamAbbr))
+      .unique();
+    const allGames = await ctx.db.query("games").collect();
+    const teamGames = allGames
+      .filter(
+        (g) =>
+          (g.seasonType === undefined || g.seasonType === 2) &&
+          (g.homeAbbr === teamAbbr || g.awayAbbr === teamAbbr)
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+    return { standing, games: teamGames };
   },
 });

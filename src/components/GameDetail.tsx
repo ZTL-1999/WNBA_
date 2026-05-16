@@ -81,25 +81,94 @@ function computeTotal(team: TeamPlayers, idx: number, key: string): string {
   return any ? String(sum) : "—";
 }
 
-export default function GameDetail({ espnId, onBack }: { espnId: string; onBack: () => void }) {
+export default function GameDetail({ espnId, onBack, onTeamLogos }: { espnId: string; onBack: () => void; onTeamLogos?: (left: string, right: string) => void }) {
   const game = useQuery(api.queries.getGameByEspnId, { espnId });
   const fetchBox = useAction(api.espn.fetchBoxScore);
   const [box, setBox] = useState<BoxScore | null>(null);
   const [loading, setLoading] = useState(true);
   const [statsTab, setStatsTab] = useState<"team" | "players">("team");
+  const [sortCol, setSortCol] = useState<number | null>(null);
+  const [sortAsc, setSortAsc] = useState(false);
+  const [sortInitialized, setSortInitialized] = useState(false);
+
+  useEffect(() => {
+    if (game?.awayLogo && game?.homeLogo && onTeamLogos) {
+      onTeamLogos(game.awayLogo, game.homeLogo);
+    }
+  }, [game?.awayLogo, game?.homeLogo]);
+
+  const handleStatSort = (i: number) => {
+    if (sortCol === i) setSortAsc((a) => !a);
+    else { setSortCol(i); setSortAsc(false); }
+  };
+
+  // Returns display order of column indices, moving REB+AST right after PTS.
+  const colOrder = (keys: string[]): number[] => {
+    const preferred = ["minutes", "points", "rebounds", "assists"];
+    const prefIdxs = preferred.map((k) => keys.indexOf(k)).filter((i) => i >= 0);
+    const rest = keys.map((_, i) => i).filter((i) => !prefIdxs.includes(i));
+    return [...prefIdxs, ...rest];
+  };
+
+  const sortPlayers = (players: TeamPlayers["players"], keys: string[]) => {
+    if (sortCol === null) return players;
+    return [...players].sort((a, b) => {
+      const rawA = a.stats[sortCol] ?? "";
+      const rawB = b.stats[sortCol] ?? "";
+      const key = keys[sortCol] ?? "";
+      // fraction e.g. "4-9"
+      const fracA = rawA.match(/^(\d+)-(\d+)$/);
+      const fracB = rawB.match(/^(\d+)-(\d+)$/);
+      if (fracA && fracB) {
+        const pctA = Number(fracA[2]) ? Number(fracA[1]) / Number(fracA[2]) : 0;
+        const pctB = Number(fracB[2]) ? Number(fracB[1]) / Number(fracB[2]) : 0;
+        return sortAsc ? pctA - pctB : pctB - pctA;
+      }
+      // time MM:SS
+      if (key === "minutes") {
+        const toSec = (v: string) => { const m = v.match(/^(\d+):(\d+)$/); return m ? Number(m[1]) * 60 + Number(m[2]) : Number(v) * 60; };
+        return sortAsc ? toSec(rawA) - toSec(rawB) : toSec(rawB) - toSec(rawA);
+      }
+      const nA = Number(rawA.replace("+", ""));
+      const nB = Number(rawB.replace("+", ""));
+      if (Number.isFinite(nA) && Number.isFinite(nB)) return sortAsc ? nA - nB : nB - nA;
+      return 0;
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
+
+    const doFetch = () => {
+      fetchBox({ espnId })
+        .then((res) => {
+          if (!cancelled) {
+            const result = res as BoxScore;
+            setBox(result);
+            if (!sortInitialized) {
+              const keys: string[] = result.playersByTeam?.[0]?.keys ?? [];
+              const ptIdx = keys.indexOf("points");
+              if (ptIdx >= 0) { setSortCol(ptIdx); setSortAsc(false); }
+              setSortInitialized(true);
+            }
+          }
+        })
+        .finally(() => !cancelled && setLoading(false));
+    };
+
     setLoading(true);
-    fetchBox({ espnId })
-      .then((res) => {
-        if (!cancelled) setBox(res as BoxScore);
-      })
-      .finally(() => !cancelled && setLoading(false));
+    doFetch();
+
+    // Poll every 30s while the game is in-progress
+    const interval = setInterval(() => {
+      if (!cancelled && game?.status === "in") doFetch();
+    }, 30_000);
+
     return () => {
       cancelled = true;
+      clearInterval(interval);
     };
-  }, [espnId, fetchBox]);
+  }, [espnId, fetchBox, game?.status]);
 
   return (
     <div>
@@ -113,7 +182,7 @@ export default function GameDetail({ espnId, onBack }: { espnId: string; onBack:
       {game && (
         <div className="game-header">
           <div className="team big">
-            {game.awayLogo && <img src={game.awayLogo} alt="" />}
+            {game.awayLogo && <img src={game.awayLogo} alt="" className={game.awayAbbr === "TOR" ? "dark-logo" : ""} />}
             <div>
               <div className="team-name">{game.awayTeam}</div>
               <div className="big-score">{game.awayScore}</div>
@@ -121,7 +190,7 @@ export default function GameDetail({ espnId, onBack }: { espnId: string; onBack:
           </div>
           <div className="status">{game.statusDetail}</div>
           <div className="team big">
-            {game.homeLogo && <img src={game.homeLogo} alt="" />}
+            {game.homeLogo && <img src={game.homeLogo} alt="" className={game.homeAbbr === "TOR" ? "dark-logo" : ""} />}
             <div>
               <div className="team-name">{game.homeTeam}</div>
               <div className="big-score">{game.homeScore}</div>
@@ -203,7 +272,7 @@ export default function GameDetail({ espnId, onBack }: { espnId: string; onBack:
               {box.playersByTeam.map((team) => (
                 <div key={team.abbr} className="player-stats-team">
                   <div className="player-stats-header">
-                    {team.logo && <img src={team.logo} alt="" />}
+                    {team.logo && <img src={team.logo} alt="" className={team.abbr === "TOR" ? "dark-logo" : ""} />}
                     <h4>{team.name}</h4>
                   </div>
                   <div className="player-stats-scroll">
@@ -211,48 +280,52 @@ export default function GameDetail({ espnId, onBack }: { espnId: string; onBack:
                       <thead>
                         <tr>
                           <th className="player-col">Player</th>
-                          {team.labels.map((l) => (
-                            <th key={l}>{l}</th>
+                          {colOrder(team.keys).map((ci) => (
+                            <th
+                              key={team.labels[ci]}
+                              className={`sortable-stat${sortCol === ci ? " sorted" : ""}`}
+                              onClick={() => handleStatSort(ci)}
+                            >
+                              {team.labels[ci]}{sortCol === ci ? (sortAsc ? " ▲" : " ▼") : ""}
+                            </th>
                           ))}
                         </tr>
                       </thead>
                       <tbody>
-                        {team.players
-                          .filter((p) => !p.didNotPlay)
-                          .map((p) => (
-                            <tr key={p.id}>
-                              <td className="player-col">
-                                {p.headshot && (
-                                  <img src={p.headshot} alt="" className="player-mini" />
-                                )}
-                                <span className="player-name">{p.name}</span>
-                                {p.position && (
-                                  <span className="player-pos">{p.position}</span>
-                                )}
-                              </td>
-                              {p.stats.map((s, i) => (
-                                <td key={i}>{s || "—"}</td>
-                              ))}
-                            </tr>
-                          ))}
-                        {team.players.filter((p) => p.didNotPlay).map((p) => (
-                          <tr key={p.id} className="dnp">
-                            <td className="player-col">
-                              <span className="player-name">{p.name}</span>
-                              <span className="player-dnp">DNP</span>
-                            </td>
-                            {team.labels.map((_, i) => (
-                              <td key={i}></td>
-                            ))}
-                          </tr>
-                        ))}
+                        {(() => {
+                          const astIdx = team.keys.indexOf("assists");
+                          const active = team.players.filter((p) => !p.didNotPlay);
+                          const maxAst = astIdx >= 0
+                            ? Math.max(...active.map((p) => Number(p.stats[astIdx]) || 0))
+                            : -1;
+                          return sortPlayers(active, team.keys).map((p) => {
+                            const isAstLeader = astIdx >= 0 && maxAst > 0 && (Number(p.stats[astIdx]) || 0) === maxAst;
+                            return (
+                              <tr key={p.id}>
+                                <td className="player-col">
+                                  {p.headshot && (
+                                    <img src={p.headshot} alt="" className="player-mini" />
+                                  )}
+                                  <span className="player-name">{p.name}</span>
+                                  {p.position && (
+                                    <span className="player-pos">{p.position}</span>
+                                  )}
+                                  {isAstLeader && <span className="ast-leader-badge" title="Team assist leader">🎯</span>}
+                                </td>
+                                {colOrder(team.keys).map((ci) => (
+                                  <td key={ci}>{p.stats[ci] || "—"}</td>
+                                ))}
+                              </tr>
+                            );
+                          });
+                        })()}
                         <tr className="totals">
                           <td className="player-col">
                             <span className="player-name">Team</span>
                           </td>
-                          {team.keys.map((k, i) => (
-                            <td key={i}>
-                              {k === "minutes" ? "" : computeTotal(team, i, k)}
+                          {colOrder(team.keys).map((ci) => (
+                            <td key={ci}>
+                              {team.keys[ci] === "minutes" ? "" : computeTotal(team, ci, team.keys[ci])}
                             </td>
                           ))}
                         </tr>

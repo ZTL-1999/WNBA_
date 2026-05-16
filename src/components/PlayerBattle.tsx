@@ -125,11 +125,11 @@ export default function PlayerBattle({
 
       <div className="battle-team-row">
         <div className="battle-team-head a">
-          {teamA.logo && <img src={teamA.logo} alt={teamA.name} />}
+          {teamA.logo && <img src={teamA.logo} alt={teamA.name} className={teamA.abbr === "TOR" ? "dark-logo" : ""} />}
         </div>
         <div className="battle-vs-spacer" aria-hidden="true">VS</div>
         <div className="battle-team-head b">
-          {teamB.logo && <img src={teamB.logo} alt={teamB.name} />}
+          {teamB.logo && <img src={teamB.logo} alt={teamB.name} className={teamB.abbr === "TOR" ? "dark-logo" : ""} />}
         </div>
       </div>
 

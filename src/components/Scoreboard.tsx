@@ -19,7 +19,7 @@ export default function Scoreboard({
     .filter((g) => g.status !== "post")
     .sort((a, b) => a.date.localeCompare(b.date));
   const past = games
-    .filter((g) => g.status === "post")
+    .filter((g) => g.status === "post" && g.seasonType !== 1)
     .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
@@ -101,16 +101,23 @@ function GameList({
     <ul className="games">
       {games.map((g) => {
         const isFav = followedTeams.has(g.homeAbbr) || followedTeams.has(g.awayAbbr);
+        const isLive = g.status === "in";
+        const isFinal = g.status === "post";
+        const awayWon = isFinal && g.awayScore > g.homeScore;
+        const homeWon = isFinal && g.homeScore > g.awayScore;
         const display = g.status === "pre" ? formatGameTime(g.date) : g.statusDetail;
         return (
           <li
             key={g._id}
-            className={`game ${isFav ? "fav" : ""}`}
+            className={`game ${isFav ? "fav" : ""} ${isLive ? "live" : ""}`}
             onClick={() => onOpenGame(g.espnId)}
           >
-            <Team logo={g.awayLogo} abbr={g.awayAbbr} score={g.awayScore} />
-            <div className="status">{display}</div>
-            <Team logo={g.homeLogo} abbr={g.homeAbbr} score={g.homeScore} />
+            <Team logo={g.awayLogo} abbr={g.awayAbbr} score={g.awayScore} live={isLive} won={awayWon} lost={homeWon} />
+            <div className="status">
+              {isLive && <span className="live-badge">LIVE</span>}
+              {display}
+            </div>
+            <Team logo={g.homeLogo} abbr={g.homeAbbr} score={g.homeScore} live={isLive} won={homeWon} lost={awayWon} />
           </li>
         );
       })}
@@ -118,12 +125,13 @@ function GameList({
   );
 }
 
-function Team({ logo, abbr, score }: { logo: string; abbr: string; score: number }) {
+function Team({ logo, abbr, score, live, won, lost }: { logo: string; abbr: string; score: number; live?: boolean; won?: boolean; lost?: boolean }) {
   return (
-    <div className="team">
-      {logo && <img src={logo} alt="" />}
+    <div className={`team ${won ? "winner" : ""} ${lost ? "loser" : ""}`}>
+      {logo && <img src={logo} alt="" className={abbr === "TOR" ? "dark-logo" : ""} />}
       <span>{abbr}</span>
-      <strong>{score}</strong>
+      <strong className={live ? "live-score" : ""}>{score}</strong>
+      {won && <span className="win-arrow">◀</span>}
     </div>
   );
 }
