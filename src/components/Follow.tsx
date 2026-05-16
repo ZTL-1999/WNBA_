@@ -53,7 +53,7 @@ export default function Follow({ onPlayerClick }: { onPlayerClick: (espnId: stri
                       className="follow-pick"
                       onClick={() =>
                         setSelectedTeam({
-                          teamId: s.teamId,
+                          teamId: s.teamId ?? "",
                           teamAbbr: s.teamAbbr,
                           teamName: s.teamName,
                         })

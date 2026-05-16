@@ -1,4 +1,5 @@
-import { action, ActionCtx } from "./_generated/server";
+import { action } from "./_generated/server";
+import type { ActionCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { api, internal } from "./_generated/api";
 
@@ -6,8 +7,6 @@ const SCOREBOARD_URL =
   "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard";
 const STANDINGS_URL =
   "https://site.web.api.espn.com/apis/v2/sports/basketball/wnba/standings?level=3";
-const LEADERS_URL =
-  "https://site.web.api.espn.com/apis/common/v3/sports/basketball/wnba/statistics/byathlete?sort=offensive.avgPoints:desc&limit=50";
 const SUMMARY_URL =
   "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/summary";
 const ROSTER_URL =

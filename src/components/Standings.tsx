@@ -28,7 +28,6 @@ export default function Standings({ followedTeams, onTeamClick }: { followedTeam
   const gamesPlayed = standings.map((s) => s.wins + s.losses);
   const maxGamesPlayed = Math.max(...gamesPlayed);
   const SEASON_GAMES = Math.max(44, maxGamesPlayed); // WNBA 2026 = 44 game season
-  const ninthWins = overallSorted[8]?.wins ?? 0;
   const ninthMaxWins = overallSorted[8]
     ? SEASON_GAMES - overallSorted[8].losses
     : 0;

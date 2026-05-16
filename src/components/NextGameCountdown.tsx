@@ -121,15 +121,6 @@ export default function NextGameCountdown({
   );
 }
 
-function TimeUnit({ value, label }: { value: number; label: string }) {
-  return (
-    <div className="cd-unit">
-      <div className="cd-unit-value">{String(value).padStart(2, "0")}</div>
-      <div className="cd-unit-label">{label}</div>
-    </div>
-  );
-}
-
 function breakdown(ms: number) {
   const totalSec = Math.floor(ms / 1000);
   return {
