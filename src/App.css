@@ -332,9 +332,9 @@ h2 { border-bottom: 1px solid #2a2c33; padding-bottom: 8px; }
   display: flex; align-items: center; gap: 5px;
   font-weight: 700; color: #eaeaea;
 }
-.cd-corner-matchup img { width: 22px; height: 22px; }
-.cd-corner-abbr { font-size: 13px; }
-.cd-corner-vs { color: #9aa0aa; font-weight: 500; font-size: 11px; }
+.cd-corner-matchup img { width: 26px; height: 26px; }
+.cd-corner-abbr { font-size: 15px; }
+.cd-corner-vs { color: #9aa0aa; font-weight: 500; font-size: 12px; }
 .cd-corner-time {
   display: flex; gap: 4px;
   font-variant-numeric: tabular-nums;
@@ -344,17 +344,17 @@ h2 { border-bottom: 1px solid #2a2c33; padding-bottom: 8px; }
   background: rgba(0,0,0,0.35);
   border: 1px solid rgba(255,122,0,0.35);
   border-radius: 5px;
-  padding: 3px 6px;
+  padding: 4px 8px;
 }
 .cd-corner-time b {
-  font-size: 14px; font-weight: 800; color: #ff7a00; line-height: 1;
+  font-size: 18px; font-weight: 800; color: #ff7a00; line-height: 1;
 }
 .cd-corner-time i {
-  font-size: 9px; font-weight: 700; font-style: normal;
+  font-size: 10px; font-weight: 700; font-style: normal;
   color: #9aa0aa; letter-spacing: 0.05em;
 }
 .cd-corner-now {
-  font-size: 14px; font-weight: 800; color: #ff7a00; letter-spacing: 0.05em;
+  font-size: 16px; font-weight: 800; color: #ff7a00; letter-spacing: 0.05em;
 }
 .cd-nav {
   background: rgba(0,0,0,0.3); color: #eaeaea; padding: 2px 8px;
