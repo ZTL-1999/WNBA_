@@ -25,10 +25,12 @@ body { margin: 0; }
   transform: translateY(-50%);
 }
 .bg-logo-layer img:first-child {
-  left: 16px;
+  left: calc((100vw - 900px) / 4);
+  transform: translateY(-50%) translateX(-50%);
 }
 .bg-logo-layer img:last-child {
-  right: 16px;
+  right: calc((100vw - 900px) / 4);
+  transform: translateY(-50%) translateX(50%);
 }
 
 header {
