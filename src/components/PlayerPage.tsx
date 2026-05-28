@@ -81,7 +81,7 @@ export default function PlayerPage({
     const avg = (vals: number[]) => vals.reduce((a, b) => a + b, 0) / n;
     const nums = (key: keyof GameLogRow) => gamelog.map((g) => Number(g[key]) || 0);
     const frac = (key: keyof GameLogRow) => gamelog.map((g) => {
-      const m = (g[key] as string).match(/^(\d+)-(\d+)$/);
+      const m = (g[key] as string).match(/^(\d+)[-\/](\d+)$/);
       return m ? Number(m[1]) : Number(g[key]) || 0;
     });
     return {

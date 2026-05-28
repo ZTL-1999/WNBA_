@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { useQuery } from "convex/react";
+import { useAction, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 
 export default function Standings({ followedTeams, onTeamClick }: { followedTeams: Set<string>; onTeamClick?: (abbr: string) => void }) {
   const standings = useQuery(api.queries.listStandings);
+  const syncStandings = useAction(api.espn.syncStandings);
   const [conf, setConf] = useState<"all" | "Eastern Conference" | "Western Conference">("all");
+  const [refreshing, setRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try { await syncStandings(); } finally { setRefreshing(false); }
+  };
 
   if (standings === undefined) return <p>Loading…</p>;
   if (standings.length === 0) return <p>No standings yet. Click "Refresh All".</p>;
@@ -60,6 +67,12 @@ export default function Standings({ followedTeams, onTeamClick }: { followedTeam
             <option value="Western Conference">Western</option>
           </select>
         </label>
+        <button
+          className={`refresh-icon ${refreshing ? "spinning" : ""}`}
+          onClick={handleRefresh}
+          disabled={refreshing}
+          title="Refresh standings"
+        >⟳</button>
       </div>
       <table className="standings">
         <thead>

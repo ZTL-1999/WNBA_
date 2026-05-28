@@ -26,6 +26,24 @@ export type View =
 
 export default function App() {
   const [view, setView] = useState<View>({ name: "scoreboard" });
+  const [theme, setTheme] = useState<"dark" | "light">(() => {
+    return (localStorage.getItem("theme") as "dark" | "light") ?? "dark";
+  });
+  const [fontSize, setFontSize] = useState<"small" | "medium" | "large">(() => {
+    return (localStorage.getItem("fontSize") as "small" | "medium" | "large") ?? "small";
+  });
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-fontsize", fontSize);
+    localStorage.setItem("fontSize", fontSize);
+  }, [fontSize]);
+
   const follows = useQuery(api.queries.listFollows);
   const standings = useQuery(api.queries.listStandings);
   const syncScoreboard = useAction(api.espn.syncScoreboard);
@@ -33,6 +51,16 @@ export default function App() {
   const syncLeaders = useAction(api.espn.syncLeaders);
   const purgePreseason = useAction(api.espn.purgePreseasonGames);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Client-driven scoreboard sync: runs every 4 minutes while the tab is open.
+  // This replaces the server-side cron so syncing only happens when you're using the app.
+  const syncScoreboardRef = useRef(syncScoreboard);
+  useEffect(() => { syncScoreboardRef.current = syncScoreboard; }, [syncScoreboard]);
+  useEffect(() => {
+    syncScoreboardRef.current();
+    const id = setInterval(() => syncScoreboardRef.current(), 4 * 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
   const [bgLogoLeft, setBgLogoLeft] = useState("");
   const [bgLogoRight, setBgLogoRight] = useState("");
   const logoIndexRef = useRef(0);
@@ -70,8 +98,8 @@ export default function App() {
     <div className="app">
       {(bgLogoLeft || bgLogoRight) && (
         <div className="bg-logo-layer" aria-hidden="true">
-          {bgLogoLeft && <img src={bgLogoLeft} alt="" />}
-          {bgLogoRight && <img src={bgLogoRight} alt="" />}
+          {bgLogoLeft && <img src={bgLogoLeft} alt="" className={/\/tor[.\-_]/i.test(bgLogoLeft) ? "dark-bg-logo" : ""} />}
+          {bgLogoRight && <img src={bgLogoRight} alt="" className={/\/tor[.\-_]/i.test(bgLogoRight) ? "dark-bg-logo" : ""} />}
         </div>
       )}
       <header>
@@ -88,6 +116,44 @@ export default function App() {
           </button>
         </div>
         <NextGameCountdown followedTeams={followedTeams} />
+        <div className="header-right">
+          <button
+            className="settings-btn"
+            onClick={() => setSettingsOpen((o) => !o)}
+            aria-label="Settings"
+            title="Settings"
+          >
+            ⚙
+          </button>
+          {settingsOpen && (
+            <div className="settings-panel">
+              <div className="settings-title">Settings</div>
+              <div className="settings-row">
+                <span>Theme</span>
+                <button
+                  className={`theme-toggle ${theme === "light" ? "active" : ""}`}
+                  onClick={() => setTheme((t) => t === "dark" ? "light" : "dark")}
+                >
+                  {theme === "dark" ? "☀ Light" : "🌙 Dark"}
+                </button>
+              </div>
+              <div className="settings-row">
+                <span>Text Size</span>
+                <div className="font-size-options">
+                  {(["small", "medium", "large"] as const).map((s) => (
+                    <button
+                      key={s}
+                      className={`font-size-btn ${fontSize === s ? "active" : ""}`}
+                      onClick={() => setFontSize(s)}
+                    >
+                      {s.charAt(0).toUpperCase() + s.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </header>
 
       <nav className="tabs">

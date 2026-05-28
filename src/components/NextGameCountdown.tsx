@@ -72,24 +72,36 @@ export default function NextGameCountdown({
       </div>
 
       <div className="cd-corner-main">
-        {entries.length > 1 && (
-          <button
-            className="cd-nav"
-            onClick={() =>
-              setIdx((safeIdx - 1 + entries.length) % entries.length)
-            }
-            aria-label="Previous"
-          >
-            ‹
-          </button>
-        )}
+        <div className="cd-corner-matchup-row">
+          {entries.length > 1 && (
+            <button
+              className="cd-nav"
+              onClick={() =>
+                setIdx((safeIdx - 1 + entries.length) % entries.length)
+              }
+              aria-label="Previous"
+            >
+              ‹
+            </button>
+          )}
 
-        <div className="cd-corner-matchup" title={`${myName} ${isHome ? "vs" : "@"} ${oppName}`}>
-          {myLogo && <img src={myLogo} alt="" />}
-          <span className="cd-corner-abbr">{myAbbr}</span>
-          <span className="cd-corner-vs">{isHome ? "vs" : "@"}</span>
-          {oppLogo && <img src={oppLogo} alt="" />}
-          <span className="cd-corner-abbr">{oppAbbr}</span>
+          <div className="cd-corner-matchup" title={`${myName} ${isHome ? "vs" : "@"} ${oppName}`}>
+            {myLogo && <img src={myLogo} alt="" />}
+            <span className="cd-corner-abbr">{myAbbr}</span>
+            <span className="cd-corner-vs">{isHome ? "vs" : "@"}</span>
+            {oppLogo && <img src={oppLogo} alt="" />}
+            <span className="cd-corner-abbr">{oppAbbr}</span>
+          </div>
+
+          {entries.length > 1 && (
+            <button
+              className="cd-nav"
+              onClick={() => setIdx((safeIdx + 1) % entries.length)}
+              aria-label="Next"
+            >
+              ›
+            </button>
+          )}
         </div>
 
         <div className="cd-corner-time">
@@ -106,16 +118,6 @@ export default function NextGameCountdown({
             </>
           )}
         </div>
-
-        {entries.length > 1 && (
-          <button
-            className="cd-nav"
-            onClick={() => setIdx((safeIdx + 1) % entries.length)}
-            aria-label="Next"
-          >
-            ›
-          </button>
-        )}
       </div>
     </div>
   );

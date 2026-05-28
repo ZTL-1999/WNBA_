@@ -101,20 +101,21 @@ export const syncStandings = action({
 export const syncLeaders = action({
   args: {},
   handler: async (ctx) => {
-    const SORT_KEYS = [
-      "offensive.avgPoints",
-      "general.avgRebounds",
-      "offensive.avgAssists",
-      "defensive.avgSteals",
-      "defensive.avgBlocks",
-      "offensive.avgThreePointFieldGoalsMade",
-      "offensive.avgFreeThrowsMade",
-      "offensive.avgTurnovers",
+    // Each entry: [sortKey, the stat field it authoritatively provides]
+    const SORT_CONFIGS: { sortKey: string; authStat: string }[] = [
+      { sortKey: "offensive.avgPoints",                   authStat: "avgPoints" },
+      { sortKey: "general.avgRebounds",                   authStat: "avgRebounds" },
+      { sortKey: "offensive.avgAssists",                  authStat: "avgAssists" },
+      { sortKey: "defensive.avgSteals",                   authStat: "avgSteals" },
+      { sortKey: "defensive.avgBlocks",                   authStat: "avgBlocks" },
+      { sortKey: "offensive.avgThreePointFieldGoalsMade", authStat: "avgThreePointFieldGoalsMade" },
+      { sortKey: "offensive.avgFreeThrowsMade",           authStat: "avgFreeThrowsMade" },
+      { sortKey: "offensive.avgTurnovers",                authStat: "avgTurnovers" },
     ];
 
     const seen = new Map<string, any>();
 
-    for (const sortKey of SORT_KEYS) {
+    for (const { sortKey, authStat } of SORT_CONFIGS) {
       const url = `https://site.web.api.espn.com/apis/common/v3/sports/basketball/wnba/statistics/byathlete?sort=${sortKey}:desc&limit=25`;
       const res = await fetch(url);
       if (!res.ok) continue;
@@ -150,14 +151,11 @@ export const syncLeaders = action({
           avgFreeThrowsMade: lookup("offensive", "avgFreeThrowsMade") ?? 0,
           avgTurnovers: lookup("offensive", "avgTurnovers") ?? 0,
         };
-        // Merge: keep highest non-zero value for each stat from any query
         if (seen.has(id)) {
           const prev = seen.get(id);
-          for (const key of Object.keys(record)) {
-            if (typeof record[key] === "number" && record[key] > (prev[key] ?? 0)) {
-              prev[key] = record[key];
-            }
-          }
+          // Only overwrite the stat this query is authoritative for;
+          // keep identity fields from first encounter
+          if (record[authStat] != null) prev[authStat] = record[authStat];
         } else {
           seen.set(id, record);
         }
@@ -165,13 +163,88 @@ export const syncLeaders = action({
     }
 
     let count = 0;
+    let recomputed = 0;
+    let failed = 0;
     for (const record of seen.values()) {
+      // Recompute averages from the regular-season game log so values match the player page.
+      const computed = await computeRegularSeasonAverages(ctx, record.espnId);
+      if (computed) {
+        Object.assign(record, computed);
+        recomputed++;
+      } else {
+        failed++;
+      }
       await ctx.runMutation(internal.mutations.upsertLeader, record);
       count++;
     }
-    return { synced: count };
+    console.log(`syncLeaders: synced=${count} recomputed=${recomputed} failed=${failed}`);
+    return { synced: count, recomputed, failed };
   },
 });
+
+// Helper: fetch a player's ESPN event log and average stats over games that exist in our DB
+// (i.e. regular season only — preseason games are purged). Returns null on failure.
+async function computeRegularSeasonAverages(ctx: any, espnId: string) {
+  try {
+    const season = 2026;
+    const url = `https://sports.core.api.espn.com/v2/sports/basketball/leagues/wnba/seasons/${season}/athletes/${espnId}/eventlog?limit=100`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const items: any[] = (data.events?.items ?? []).filter((it: any) => it.played === true);
+
+    const perGame = await Promise.all(items.map(async (item: any) => {
+      const eventIdMatch = (item.event?.$ref ?? "").match(/events\/(\d+)/);
+      const eventId = eventIdMatch?.[1];
+      const statisticsRef: string | undefined = item.statistics?.$ref;
+      if (!eventId || !statisticsRef) return null;
+      const statsRes = await fetch(statisticsRef.replace("http://", "https://"));
+      if (!statsRes.ok) return null;
+      const statsData = await statsRes.json();
+      const getStat = (name: string): string => {
+        for (const cat of statsData.splits?.categories ?? []) {
+          const s = (cat.stats ?? []).find((x: any) => x.name === name);
+          if (s) return String(s.displayValue ?? s.value ?? "0");
+        }
+        return "0";
+      };
+      const num = (s: string) => Number(s) || 0;
+      const made = (s: string) => {
+        const m = s.match(/^(\d+)[-\/](\d+)$/);
+        return m ? Number(m[1]) : Number(s) || 0;
+      };
+      const tpm = getStat("threePointFieldGoalsMade");
+      return {
+        pts: num(getStat("points")),
+        reb: num(getStat("rebounds")),
+        ast: num(getStat("assists")),
+        stl: num(getStat("steals")),
+        blk: num(getStat("blocks")),
+        threeP: num(tpm),
+        ft: made(getStat("freeThrows")),
+        to: num(getStat("turnovers")),
+      };
+    }));
+
+    const rows = perGame.filter((r): r is NonNullable<typeof r> => r !== null);
+    if (rows.length === 0) return null;
+    const n = rows.length;
+    const avg = (key: keyof (typeof rows)[number]) =>
+      rows.reduce((a, r) => a + (r[key] as number), 0) / n;
+    return {
+      avgPoints: avg("pts"),
+      avgRebounds: avg("reb"),
+      avgAssists: avg("ast"),
+      avgSteals: avg("stl"),
+      avgBlocks: avg("blk"),
+      avgThreePointFieldGoalsMade: avg("threeP"),
+      avgFreeThrowsMade: avg("ft"),
+      avgTurnovers: avg("to"),
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const syncRoster = action({
   args: { teamId: v.string(), teamAbbr: v.string() },

@@ -3,11 +3,10 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
-// Refresh live scoreboard every 2 minutes
-crons.interval("sync-scoreboard", { minutes: 2 }, internal.cronActions.runScoreboardSync);
+// Scoreboard sync is client-driven (see App.tsx) — no cron needed.
 
-// Refresh standings + leaders hourly
-crons.interval("sync-standings", { hours: 1 }, internal.cronActions.runStandingsSync);
-crons.interval("sync-leaders", { hours: 6 }, internal.cronActions.runLeadersSync);
+// Refresh standings + leaders once nightly
+crons.cron("sync-standings", "59 23 * * *", internal.cronActions.runStandingsSync);
+crons.cron("sync-leaders", "0 4 * * *", internal.cronActions.runLeadersSync);
 
 export default crons;
